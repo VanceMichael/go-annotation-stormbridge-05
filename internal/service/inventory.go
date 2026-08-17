@@ -105,10 +105,8 @@ func (s *InventoryService) ReserveBatch(actor string, requests []ReserveRequest)
 	results := make([]ReserveResult, len(normalized))
 	err := s.store.Update(actor, "reserve_inventory_batch", func(snapshot *domain.Snapshot) error {
 		available := map[string]int64{}
-		reservedAtStart := map[string]int64{}
 		for sku, item := range snapshot.Inventory {
 			available[sku] = item.Available()
-			reservedAtStart[sku] = item.Reserved
 		}
 		for index, request := range normalized {
 			if _, exists := snapshot.Reservations[request.ReservationID]; exists {
@@ -137,9 +135,10 @@ func (s *InventoryService) ReserveBatch(actor string, requests []ReserveRequest)
 				UpdatedAt:   now,
 				Version:     1,
 			}
-			item.Reserved = reservedAtStart[request.SKU] + request.Quantity
+			item.Reserved += request.Quantity
 			item.Version++
 			item.UpdatedAt = now
+			available[request.SKU] -= request.Quantity
 			snapshot.Inventory[request.SKU] = item
 			snapshot.Reservations[reservation.ID] = reservation
 			results[index] = ReserveResult{Reservation: reservation, Granted: true}
